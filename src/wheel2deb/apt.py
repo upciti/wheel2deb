@@ -40,11 +40,25 @@ class Package:
         return "{}=={}".format(self.name, self.version)
 
 
+def _search_installed_package(name, arch) -> Optional[Package]:
+    fmt = "${db:Status-Status}|${Architecture}|${Version}\\n"
+    output, returncode = shell(["dpkg-query", "-W", "-f", fmt, name])
+    if returncode != 0:
+        return None
+    for line in output.splitlines():
+        status, pkg_arch, version = line.split("|")
+        if status == "installed" and (not arch or pkg_arch in (arch, "all")):
+            return Package.factory(name, version)
+    return None
+
+
 @lru_cache
 def search_package(name, arch) -> Optional[Package]:
     name = name + ":" + arch if arch else name
     output, _ = shell(["apt-cache", "madison", name])
     match = APT_CACHE_MADISON_RE.match(output)
+    if match is None:
+        return _search_installed_package(name, arch)
     return Package.factory(name, match.group(1).strip()) if match is not None else None
 
 
